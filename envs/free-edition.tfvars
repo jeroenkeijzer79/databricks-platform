@@ -8,7 +8,7 @@ env = "free"
 # bestaande catalog. Leeg = Terraform kiest de eerste catalog die geen
 # systeemcatalog is; vul anders de naam in zoals Catalog Explorer hem toont.
 create_catalog   = false
-existing_catalog = ""
+existing_catalog = "JK79"
 
 readers               = ["account users"]
 create_sql_warehouse  = false
