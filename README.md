@@ -136,11 +136,11 @@ Zonder `TF_CLOUD_ORGANIZATION` staat de pipeline alleen `plan` toe, omdat de sta
 
 **3. Controleren:**
 
-- In Catalog Explorer staan de catalog `free_lakehouse` en de drie schema's.
-- Start de job `free-platform-smoke-test` met *Run now*. Daarna staat er een rij in `free_lakehouse.bronze.smoke_test`.
+- In Catalog Explorer staan in de catalog `workspace` de schema's `free_bronze`, `free_silver` en `free_gold`.
+- Start de job `free-platform-smoke-test` met *Run now*. Daarna staat er een rij in `workspace.free_bronze.smoke_test`.
 - Ruim op met `destroy`.
 
-Krijg je bij de apply een fout bij het aanmaken van de catalog? Zet dan `create_catalog = false` in `envs/free-edition.tfvars`. De schema's komen dan met prefix `free_` in de bestaande catalog `workspace`.
+Free Edition staat via de API geen nieuwe catalog zonder eigen opslaglocatie toe ("Metastore storage root URL does not exist"). Daarom staat `create_catalog = false` in `envs/free-edition.tfvars` en komen de schema's met prefix `free_` in de bestaande catalog `workspace`. Op Azure Databricks (laag 40) speelt dit niet: daar krijgt de catalog zijn eigen storage.
 
 ## Aandachtspunten
 
