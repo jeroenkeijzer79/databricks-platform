@@ -9,8 +9,17 @@
 # Lagen 10 t/m 30 hebben een Azure-subscription en het account console nodig
 # en zijn met Free Edition niet te testen.
 
+# Alle catalogs in de workspace, om er een bestaande te kiezen als
+# existing_catalog leeg is. Systeem- en voorbeeldcatalogs tellen niet mee.
+data "databricks_catalogs" "all" {}
+
 locals {
-  catalog = var.create_catalog ? databricks_catalog.this[0].name : var.existing_catalog
+  system_catalogs   = ["system", "samples", "hive_metastore"]
+  usable_catalogs   = sort([for c in data.databricks_catalogs.all.ids : c if !contains(local.system_catalogs, c) && !startswith(c, "__")])
+  detected_catalog  = try(local.usable_catalogs[0], null)
+  existing_catalog  = var.existing_catalog != "" ? var.existing_catalog : local.detected_catalog
+
+  catalog = var.create_catalog ? databricks_catalog.this[0].name : local.existing_catalog
   # Bij een bestaande catalog krijgen de schema's een prefix, zodat ze niet botsen.
   schema_prefix = var.create_catalog ? "" : "${var.env}_"
 }
@@ -29,6 +38,14 @@ resource "databricks_schema" "layers" {
   catalog_name = local.catalog
   name         = "${local.schema_prefix}${each.key}"
   comment      = "Beheerd door Terraform"
+  force_destroy = true # testlaag: destroy mag ook tabellen opruimen die de smoke-test-job maakte
+
+  lifecycle {
+    precondition {
+      condition     = local.catalog != null && contains(concat(data.databricks_catalogs.all.ids, var.create_catalog ? [local.catalog] : []), local.catalog)
+      error_message = "Catalog '${coalesce(local.catalog, "<geen>")}' bestaat niet in deze workspace. Beschikbaar: ${join(", ", data.databricks_catalogs.all.ids)}. Zet existing_catalog in envs/free-edition.tfvars op een van deze namen."
+    }
+  }
 }
 
 # Rechten. Bij een eigen catalog op catalogniveau, anders per schema
@@ -101,6 +118,10 @@ resource "databricks_job" "smoke" {
 
 output "catalog" {
   value = local.catalog
+}
+
+output "available_catalogs" {
+  value = data.databricks_catalogs.all.ids
 }
 
 output "schemas" {

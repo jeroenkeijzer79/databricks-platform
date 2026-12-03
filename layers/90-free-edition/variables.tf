@@ -12,8 +12,8 @@ variable "create_catalog" {
 
 variable "existing_catalog" {
   type        = string
-  default     = "workspace"
-  description = "Bestaande catalog die gebruikt wordt als create_catalog = false"
+  default     = ""
+  description = "Bestaande catalog die gebruikt wordt als create_catalog = false. Leeg: Terraform kiest de eerste catalog die geen systeemcatalog is."
 }
 
 variable "readers" {
