@@ -47,6 +47,8 @@ run_free_edition() {
   [[ -n "${DATABRICKS_TOKEN:-}${DATABRICKS_CLIENT_ID:-}" ]] || die "zet DATABRICKS_TOKEN of DATABRICKS_CLIENT_ID + DATABRICKS_CLIENT_SECRET"
 
   rm -f "$override"
+  # -reconfigure mag niet bij HCP Terraform (cloud-blok), wel bij lokale state
+  local -a init_opts=(-input=false)
   if [[ -n "${TF_CLOUD_ORGANIZATION:-}" ]]; then
     cat > "$override" <<EOF
 terraform {
@@ -63,12 +65,13 @@ EOF
       die "in CI zonder TF_CLOUD_ORGANIZATION gaat de state na de run verloren; alleen plan is toegestaan"
     fi
     echo "State: lokaal ($dir/terraform.tfstate)"
+    init_opts+=(-reconfigure)
   fi
 
   group_start "$action 90-free-edition"
   (
     cd "$dir"
-    terraform init -input=false -reconfigure
+    terraform init "${init_opts[@]}"
     case "$action" in
       plan)     terraform plan -input=false -lock-timeout="$LOCK_TIMEOUT" "${varfile[@]}" ;;
       apply)    terraform apply -input=false -lock-timeout="$LOCK_TIMEOUT" -auto-approve "${varfile[@]}" ;;
