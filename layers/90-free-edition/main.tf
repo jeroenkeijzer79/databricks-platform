@@ -20,6 +20,10 @@ locals {
   existing_catalog  = var.existing_catalog != "" ? var.existing_catalog : local.detected_catalog
 
   catalog = var.create_catalog ? databricks_catalog.this[0].name : local.existing_catalog
+
+  # Unity Catalog-namen zijn niet hoofdlettergevoelig: vergelijk in kleine letters.
+  catalog_ids_lc = [for c in data.databricks_catalogs.all.ids : lower(c)]
+  catalog_lc     = lower(local.catalog == null ? "" : local.catalog)
   # Bij een bestaande catalog krijgen de schema's een prefix, zodat ze niet botsen.
   schema_prefix = var.create_catalog ? "" : "${var.env}_"
 }
@@ -42,8 +46,8 @@ resource "databricks_schema" "layers" {
 
   lifecycle {
     precondition {
-      condition     = local.catalog != null && contains(concat(data.databricks_catalogs.all.ids, var.create_catalog ? [local.catalog] : []), local.catalog)
-      error_message = "Catalog '${coalesce(local.catalog, "<geen>")}' bestaat niet in deze workspace. Beschikbaar: ${join(", ", data.databricks_catalogs.all.ids)}. Zet existing_catalog in envs/free-edition.tfvars op een van deze namen."
+      condition     = local.catalog_lc != "" && (var.create_catalog || contains(local.catalog_ids_lc, local.catalog_lc))
+      error_message = "Catalog '${local.catalog_lc}' bestaat niet in deze workspace. Beschikbaar: ${join(", ", sort(local.catalog_ids_lc))}. Zet existing_catalog in envs/free-edition.tfvars op een van deze namen."
     }
   }
 }
