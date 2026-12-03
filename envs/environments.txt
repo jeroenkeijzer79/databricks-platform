@@ -1,0 +1,4 @@
+# Omgevingen in uitrolvolgorde. Per regel één naam; er hoort een envs/<naam>.tfvars bij.
+dev
+tst
+prd

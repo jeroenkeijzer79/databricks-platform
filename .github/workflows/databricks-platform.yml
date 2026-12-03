@@ -1,0 +1,81 @@
+# GitHub Actions-adapter. Logt in met OIDC en roept scripts/deploy.sh aan;
+# alle uitrollogica zit in dat script.
+#
+# Repository-variabelen (Settings > Secrets and variables > Actions > Variables):
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_STATE_SUBSCRIPTION_ID
+#   TF_RUNNER (optioneel)  label van de runner, bijv. een self-hosted runner in het
+#                          VNet bij Private Link. Standaard ubuntu-latest.
+# Environments (Settings > Environments): 'platform' en één per regel in
+# envs/environments.txt. Zet required reviewers op platform en productie.
+name: databricks-platform
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: databricks-platform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Alle jobs slaan over zolang AZURE_CLIENT_ID niet is ingesteld, zodat een
+  # testrepo met alleen de Free Edition-variant geen falende runs geeft.
+  plan:
+    if: github.event_name == 'pull_request' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ${{ vars.TF_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_STATE_SUBSCRIPTION_ID }}
+      - run: bash scripts/deploy.sh plan all
+
+  environments:
+    if: github.event_name != 'pull_request' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "list=$(bash scripts/deploy.sh envs-json)" >> "$GITHUB_OUTPUT"
+
+  platform:
+    needs: environments
+    runs-on: ${{ vars.TF_RUNNER || 'ubuntu-latest' }}
+    environment: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_STATE_SUBSCRIPTION_ID }}
+      - run: bash scripts/deploy.sh apply platform
+
+  apply:
+    needs: [environments, platform]
+    runs-on: ${{ vars.TF_RUNNER || 'ubuntu-latest' }}
+    strategy:
+      max-parallel: 1 # omgevingen na elkaar, in de volgorde van envs/environments.txt
+      fail-fast: true
+      matrix:
+        env: ${{ fromJSON(needs.environments.outputs.list) }}
+    environment: ${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tf-setup
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_STATE_SUBSCRIPTION_ID }}
+      - run: bash scripts/deploy.sh apply "${{ matrix.env }}"

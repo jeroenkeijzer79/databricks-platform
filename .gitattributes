@@ -1,0 +1,8 @@
+# Scripts moeten op Linux-agents met LF-regeleinden draaien, ook als ze op Windows zijn bewerkt.
+*.sh   text eol=lf
+*.tf   text eol=lf
+*.tfvars text eol=lf
+*.hcl  text eol=lf
+*.yml  text eol=lf
+*.txt  text eol=lf
+*.ps1  text eol=crlf

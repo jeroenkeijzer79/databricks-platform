@@ -1,0 +1,21 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Gedeelde bestanden die scripts/deploy.sh per laag neerzet
+layers/*/zz_shared_*.tf
+
+# Free Edition-testlaag: lokale state en gegenereerde backend
+layers/90-free-edition/terraform.tfstate*
+layers/90-free-edition/zz_backend_override.tf
+
+# Lokale geheimen en plannen
+*.auto.tfvars
+plans/

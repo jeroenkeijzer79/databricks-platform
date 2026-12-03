@@ -1,0 +1,98 @@
+# Testpipeline voor Databricks Free Edition (laag 90-free-edition).
+# Zelfde flow als de echte pipeline: plan bij een pull request, apply na de merge,
+# plus handmatig plan/apply/destroy via "Run workflow".
+#
+# Repository-instellingen (Settings > Secrets and variables > Actions):
+#   Variables:  DATABRICKS_HOST            https://<jouw-workspace>.cloud.databricks.com
+#               TF_CLOUD_ORGANIZATION      organisatie in HCP Terraform (nodig voor apply/destroy)
+#               DATABRICKS_CLIENT_ID       alleen bij OAuth M2M
+#   Secrets:    DATABRICKS_TOKEN           personal access token, óf:
+#               DATABRICKS_CLIENT_SECRET   bij OAuth M2M
+#               TF_API_TOKEN               HCP Terraform API-token
+# Environment (optioneel, voor een goedkeuringsstap): free-edition
+name: databricks-free-edition
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "layers/90-free-edition/**"
+      - "envs/free-edition.tfvars"
+      - "scripts/deploy.sh"
+      - ".github/workflows/free-edition.yml"
+  push:
+    branches: [main]
+    paths:
+      - "layers/90-free-edition/**"
+      - "envs/free-edition.tfvars"
+      - "scripts/deploy.sh"
+      - ".github/workflows/free-edition.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Wat moet er gebeuren?
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+
+permissions:
+  contents: read
+
+concurrency:
+  group: databricks-free-edition
+  cancel-in-progress: false
+
+env:
+  DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+  TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.action == 'plan')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+      - name: Databricks-authenticatie klaarzetten
+        env:
+          TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+          CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: |
+          # Alleen de gekozen methode zetten; lege variabelen kunnen de provider in de war brengen.
+          if [ -n "$TOKEN" ]; then
+            echo "DATABRICKS_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          else
+            echo "DATABRICKS_CLIENT_ID=$CLIENT_ID" >> "$GITHUB_ENV"
+            echo "DATABRICKS_CLIENT_SECRET=$CLIENT_SECRET" >> "$GITHUB_ENV"
+          fi
+      - run: bash scripts/deploy.sh plan free-edition
+
+  deploy:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action != 'plan')
+    runs-on: ubuntu-latest
+    environment: free-edition
+    env:
+      ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'apply' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+          cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
+      - name: Databricks-authenticatie klaarzetten
+        env:
+          TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+          CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "DATABRICKS_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          else
+            echo "DATABRICKS_CLIENT_ID=$CLIENT_ID" >> "$GITHUB_ENV"
+            echo "DATABRICKS_CLIENT_SECRET=$CLIENT_SECRET" >> "$GITHUB_ENV"
+          fi
+      - run: bash scripts/deploy.sh "$ACTION" free-edition
